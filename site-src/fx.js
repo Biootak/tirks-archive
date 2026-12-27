@@ -268,7 +268,7 @@
       if (!M) { if (++tries < 120) setTimeout(tick, 150); return; }
       const graph = M.topic_graph || {}, layers = graph.layers || {}, labels = graph.labels || {};
       const counts = Object.fromEntries((M.topics || []).map((t) => [t.code, t.count]));
-      const order = ["structure", "movement", "entry", "management", "practice", "community"].filter((k) => layers[k]);
+      const order = Object.keys(layers).filter((k) => (layers[k].topics || []).length);
       if (!order.length) { box.remove(); return; }
       const esc = api.esc || ((x) => x);
       const fa = api.faNum || ((x) => x);

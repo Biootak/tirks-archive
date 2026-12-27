@@ -252,6 +252,12 @@ function altText(e) {
   return esc(`عکس چارت از ${e.author}${date ? "، " + date : ""}${cap ? " — " + cap : ""}`);
 }
 
+const SOFT_TOPICS = new Set(["chat", "general", "links", "media", "other", "chart", "question"]);
+function cardTopics(e) {
+  const t = (e.topics || []).filter((x) => !x.startsWith("f-"));
+  const hard = t.filter((x) => !SOFT_TOPICS.has(x));
+  return (hard.length ? hard : t).slice(0, 6);
+}
 function cardHtml(e, idx, q) {
   const initial = esc([...(e.author || "؟")].find((c) => /[\p{L}\p{N}]/u.test(c)) || "؟");
   let hue = 0; for (const c of (e.author || "")) hue = (hue * 31 + c.codePointAt(0)) % 360;
@@ -283,7 +289,7 @@ function cardHtml(e, idx, q) {
       <a href="${esc(e.link || "#")}" target="_blank" rel="noopener">مشاهده در تلگرام ↗</a>
       <span>پیام ${faNum(e.id)}${e.ids.length > 1 ? ` تا ${faNum(e.ids[e.ids.length - 1])} (آلبوم)` : ""}</span>
       ${e.views ? `<span>👁 ${faNum(e.views)}</span>` : ""}
-      ${(e.topics || []).map((t) => `<button type="button" class="topic-chip" data-topic="${esc(t)}">${esc(cleanLabel((M.topic_graph?.labels || {})[t] || t))}</button>`).join("")}
+      ${cardTopics(e).map((t) => `<button type="button" class="topic-chip" data-topic="${esc(t)}">${esc(cleanLabel((M.topic_graph?.labels || {})[t] || t))}</button>`).join("")}
 
     </div></article>`;
 }
@@ -575,13 +581,27 @@ function setupTopicCombo() {
   input.placeholder = "موضوع‌ها — جست‌وجو…"; input.title = `جست‌وجو در ${faNum(topics.length)} موضوع`;
   let items = [], active = -1;
   const close = () => { box.hidden = true; input.setAttribute("aria-expanded", "false"); active = -1; };
+  const byCode = Object.fromEntries(topics.map((t) => [t.code, t]));
+  const fams = (M.topic_families || []).filter((f) => byCode[f.code]);
+  const famOf = {};
+  for (const f of fams) for (const c of f.topics) if (!famOf[c]) famOf[c] = f;
+  const opt = (t, i, cls = "") => `<li role="option" class="${cls}" id="topic-opt-${i}" data-code="${esc(t.code)}" aria-selected="${i === active}">
+         <span>${esc(cleanLabel(t.label))}</span><small>${faNum(t.count)} پیام</small></li>`;
   const open = () => {
     const q = normalize(input.value.trim());
-    items = (q ? topics.filter((t) => normalize(cleanLabel(t.label)).includes(q)) : topics).slice(0, 80);
-    box.innerHTML = items.length ? items.map((t, i) =>
-      `<li role="option" id="topic-opt-${i}" data-code="${esc(t.code)}" aria-selected="${i === active}">
-         <span>${esc(cleanLabel(t.label))}</span><small>${faNum(t.count)} پیام</small></li>`).join("")
-      : `<li class="author-none">موضوعی پیدا نشد</li>`;
+    let html = "";
+    if (!q && fams.length) {
+      items = [];
+      for (const f of fams) {
+        items.push(byCode[f.code]); html += opt(byCode[f.code], items.length - 1, "topic-fam");
+        for (const c of f.topics) if (byCode[c] && c !== f.code) { items.push(byCode[c]); html += opt(byCode[c], items.length - 1, "topic-sub"); }
+      }
+    } else {
+      items = (q ? topics.filter((t) => normalize(cleanLabel(t.label)).includes(q) ||
+        normalize(famOf[t.code]?.label || "").includes(q)) : topics).slice(0, 120);
+      html = items.map((t, i) => opt(t, i, t.code.startsWith("f-") ? "topic-fam" : "")).join("");
+    }
+    box.innerHTML = items.length ? html : `<li class="author-none">موضوعی پیدا نشد</li>`;
     box.hidden = false; input.setAttribute("aria-expanded", "true");
   };
   const pick = (t) => { if (!t) return; setTopic(t.code, cleanLabel(t.label));
@@ -597,10 +617,11 @@ function setupTopicCombo() {
     if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
       ev.preventDefault(); if (box.hidden) open();
       active = Math.min(items.length - 1, Math.max(0, active + (ev.key === "ArrowDown" ? 1 : -1)));
-      [...box.children].forEach((li, i) => { li.classList.toggle("active", i === active);
+      const opts = box.querySelectorAll("[data-code]");
+      opts.forEach((li, i) => { li.classList.toggle("active", i === active);
         li.setAttribute("aria-selected", String(i === active)); });
       input.setAttribute("aria-activedescendant", active >= 0 ? `topic-opt-${active}` : "");
-      box.children[active]?.scrollIntoView({block: "nearest"});
+      opts[active]?.scrollIntoView({block: "nearest"});
     } else if (ev.key === "Enter" && active >= 0) { ev.preventDefault(); pick(items[active]); }
     else if (ev.key === "Escape") close();
     else if (ev.key === "Tab") close();

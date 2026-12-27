@@ -1017,3 +1017,9 @@ html[data-theme="paper"] .anno-pop-more select{background:#fffaf0}
   background:rgba(20,16,10,.88);color:var(--gold);font-size:14px;line-height:1;
   border:1px solid var(--gold);pointer-events:none;
   box-shadow:0 4px 14px rgba(0,0,0,.55)}
+/* topic families (master categories) in the topic picker */
+#topic-listbox li.topic-fam{position:sticky;top:-6px;z-index:1;margin-top:6px;font-weight:800;color:var(--gold-soft,#e8c96a);
+  background:#1B1710;border-bottom:1px solid var(--border)}
+#topic-listbox li.topic-fam:first-child{margin-top:0}
+#topic-listbox li.topic-sub{padding-inline-start:22px;font-size:.93em}
+html[data-theme="paper"] #topic-listbox li.topic-fam{background:#FFFaf0;color:#8a6a10}

@@ -38,8 +38,13 @@ PB=r'(?<![\w])'
 def B(r): return re.compile(PB+'(?:'+r+')')
 AUGC={k:B(v) for k,v in AUG.items()}
 NEWC=[(c,l,(re.compile(r) if c in ('question','links') else B(r)) if r else None) for c,l,r in NEW]
+SOFT={'chat','general','links','media','other','chart'}
 def tags(e):
-    t=list(e.get('topics') or []); s=norm(e.get('text'))
+    t=[x for x in (e.get('topics') or []) if x not in SOFT and not x.startswith(('t:','f-'))]; s=norm(e.get('text'))
+    subs=[]
+    for code,lab,fc,rx in SUBRULES:
+        if code not in subs and code not in t and rx.search(s): subs.append(code)
+    t+=[c for c in subs if not c.startswith('t:')]; subs=[c for c in subs if c.startswith('t:')]
     for k,rx in AUGC.items():
         if k not in t and rx.search(s): t.append(k)
     for c,l,rx in NEWC:
@@ -47,21 +52,37 @@ def tags(e):
             if e.get('photos') and len(s)<120 and c not in t: t.append(c)
             continue
         if c in ('links','chat','general'):
-            if not t and rx.search(s): t.append(c)
+            if not t and not subs and rx.search(s): t.append(c)
             continue
         if rx.search(s) and c not in t: t.append(c)
-    if not t:
+    if not t and not subs:
         if s: t.append('chat')
         elif e.get('photos'): t.append('chart')
         else: t.append('media' if e.get('media_kind') else 'other')
-    return t
+    fams=[fc for fc,fl,old,_ in FAMILIES if set(old)&set(t) or any(SUBFAM[x]==fc for x in subs)]
+    return subs+t+fams
 EXTRA_LABELS={'general':'بحث عمومی ترید','media':'فایل و رسانه','other':'سایر پیام‌ها'}
 
-TOPICS_VERSION = 2
+TOPICS_VERSION = 3
+from taxonomy import FAMILIES, MERGE, FAMILY_ALL
+def _slug(s): return 't:'+re.sub(r'\s+','-',s)
+SUBRULES=[]; SUBFAM={}; SUBLABEL={}
+for _fc,_fl,_old,_subs in FAMILIES:
+    for _lab,_vs in _subs:
+        _hs=[];_ws=[]
+        for _v in _vs:
+            _v=norm(_v)
+            if _v.startswith('#'): _hs.append(_v[1:].replace(' ','_'))
+            else: _ws+= [_v]; _hs+= [_v.replace(' ','_'), _v.replace(' ','')]
+        _p=[]
+        if _hs: _p.append('#(?:'+'|'.join(sorted({re.escape(h) for h in _hs},key=len,reverse=True))+')')
+        if _ws: _p.append(r'(?<![\w#])(?:'+'|'.join(re.escape(w).replace(r'\ ',r'[ _]?') for w in sorted(_ws,key=len,reverse=True))+r')(?:ها|های|ی)?(?!\w)')
+        _c=MERGE.get(_lab) or _slug(_lab); SUBRULES.append((_c,_lab,_fc,re.compile('|'.join(_p)))); SUBFAM.setdefault(_c,_fc)
+        if _lab not in MERGE: SUBLABEL[_c]=_lab
 NEW_LABELS = {c: l for c, l, _ in NEW}
 NEW_LABELS.update(EXTRA_LABELS)
 LABEL_FIX = {"روانشناسی معامله گر": "روان‌شناسی معامله‌گر", "کندل شناسی": "کندل‌شناسی",
-             "تایم فریم": "تایم‌فریم"}
+             "تایم فریم": "تایم‌فریم", "لانگ بار": "لانگ‌بار", "هیدن گپ": "هیدن‌گپ"}
 NEW_LAYERS = {
   "practice": {"label": "۵) ابزار، پلن و بازار", "topics": ["session", "tools", "plan", "news", "broker", "result", "symbol"]},
   "community": {"label": "۶) گفت‌وگو و منابع", "topics": ["question", "chart", "general", "chat", "course", "links", "media", "other"]},
@@ -93,13 +114,17 @@ def retag_all(manifest_objs, shards, searches, shard_size):
         old = {t["code"]: t for t in M.get("topics", [])}
         M["topics"] = [{"code": c, "label": LABEL_FIX.get(old.get(c, {}).get("label"), old.get(c, {}).get("label")) or labels.get(c, c), "count": counts[c]}
                        for c in list(old) + [c for c in counts if c not in old]]
-        layers = tg.setdefault("layers", {})
-        layers.pop("meta", None)
-        layers.update(NEW_LAYERS)
+        for c, l in SUBLABEL.items(): labels[c] = l
+        for fc, fl, old, subs in FAMILIES: labels[fc] = FAMILY_ALL + fl
+        for tt in M["topics"]: tt["label"] = labels.get(tt["code"], tt["label"])
+        M["topics"] = [tt for tt in M["topics"] if tt["count"] >= (5 if tt["code"].startswith("t:") else 1)]
+        tg["layers"] = {fc: {"label": f"{i+1}) {fl}", "topics": [c for c in sorted(dict.fromkeys(old + [MERGE.get(l) or _slug(l) for l, _ in subs]), key=lambda c: -counts[c])]}
+                        for i, (fc, fl, old, subs) in enumerate(FAMILIES)}
+        M["topic_families"] = [{"code": fc, "label": FAMILY_ALL + fl, "topics": tg["layers"][fc]["topics"]} for fc, fl, old, subs in FAMILIES]
         rel = tg.setdefault("relations", {})
         for c in counts:
-            if c in rel and rel[c]: continue
-            pairs = sorted(((v, b if a == c else a) for (a, b), v in co.items() if c in (a, b)), reverse=True)[:4]
+            if c in rel and rel[c] and not c.startswith(("t:", "f-")): continue
+            pairs = sorted(((v, b if a == c else a) for (a, b), v in co.items() if c in (a, b) and not (b if a == c else a).startswith("f-")), reverse=True)[:5]
             rel[c] = [{"topic": o, "why": "اغلب در همان پیام‌ها آمده‌اند"} for _, o in pairs]
         if "cooccurrence" in tg:
             tg["cooccurrence"] = [{"a": a, "b": b, "count": v} for (a, b), v in co.most_common(60)]

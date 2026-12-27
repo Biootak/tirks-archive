@@ -8,6 +8,7 @@ on:
       - "deploy_frontend.py"
       - "deploy-manifest.json"
       - "retag_rules.py"
+      - "taxonomy.py"
       - ".github/workflows/auto-deploy.yml"
   workflow_dispatch:
 
