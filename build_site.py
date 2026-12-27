@@ -133,10 +133,13 @@ def main() -> int:
 
     (out / "data").mkdir(parents=True, exist_ok=True)
     # copy every front-end file in site-src (index.html, styles.css,
-    # theme-2026.css, app.js, features.js, fx.js, sw.js, ...)
-    for src_file in sorted(SRC.iterdir()):
-        if src_file.is_file() and not src_file.name.startswith("."):
-            shutil.copyfile(src_file, out / src_file.name)
+    # theme-2026.css, app.js, features.js, fx.js, sw.js, fonts/, ...)
+    for src_file in sorted(SRC.rglob("*")):
+        rel = src_file.relative_to(SRC)
+        if not src_file.is_file() or any(part.startswith(".") for part in rel.parts):
+            continue
+        (out / rel.parent).mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src_file, out / rel)
     if args.preview_note:
         idx = out / "index.html"
         html = idx.read_text(encoding="utf-8")

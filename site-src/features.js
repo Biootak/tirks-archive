@@ -139,6 +139,7 @@ function applySettings() {
   const hour = new Date().getHours();
   const lamp = settings.lamp || (settings.lampAuto && (hour >= 19 || hour < 7));
   root.dataset.lamp = lamp ? settings.lampTone : "";
+  root.dataset.focus = settings.focus ? "1" : "";
   document.body.classList.toggle("focus-mode", !!settings.focus);
   let exit = $("#focus-exit");
   if (settings.focus && !exit) {

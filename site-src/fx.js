@@ -27,7 +27,7 @@
     if (!ctx) return;
 
     const small = innerWidth < 700;
-    const COLS = small ? 16 : 26, ROWS = small ? 16 : 22, GAP_X = 1.0, GAP_Z = 1.15;
+    const COLS = small ? 11 : 16, ROWS = small ? 9 : 12, GAP_X = 1.0, GAP_Z = 1.15;
     const rows = [];
     // seeded PRNG so the scene looks the same on every visit
     let seed = 20261226;
@@ -46,21 +46,20 @@
     }
     for (let r = 0; r < ROWS; r++) rows.push(makeRow());
 
-    const dust = Array.from({ length: 36 }, () => ({
+    const dust = Array.from({ length: 20 }, () => ({
       x: (rnd() - 0.5) * COLS * GAP_X, y: rnd() * 5 - 1, z: rnd() * ROWS * GAP_Z,
       s: 0.5 + rnd() * 1.6, v: 0.15 + rnd() * 0.35,
     }));
 
-    let W = 0, H = 0, dpr = 1, still = false;
+    let W = 0, H = 0, still = false;
     function resize() {
       const r = hero.getBoundingClientRect();
-      dpr = 1;
       W = Math.max(1, r.width); H = Math.max(1, r.height);
-      cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      cv.width = Math.round(W); cv.height = Math.round(H);
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
       if (still) requestAnimationFrame(frame);
     }
-    resize();
+    requestAnimationFrame(resize);
     addEventListener("resize", resize, { passive: true });
     if ("ResizeObserver" in window) new ResizeObserver(resize).observe(hero);
 
@@ -75,20 +74,22 @@
     const paper = () => root.dataset.theme === "paper";
     let offset = 0, last = performance.now(), running = false, visible = true;
 
-    function project(x, y, z, cam) {
-      // camera: yaw + pitch, then perspective
-      const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw);
-      let X = x * cy - z * sy, Z = x * sy + z * cy;
-      const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
-      let Y = y - cam.h;
-      const Y2 = Y * cp + Z * sp, Z2 = -Y * sp + Z * cp + cam.dist;
-      if (Z2 < 0.3) return null;
-      const f = cam.fov / Z2;
-      return [W / 2 + X * f, H * 0.7 - Y2 * f, Z2];
+    // projection writes into px/py/pz: no per-point allocations, and the
+    // camera trig is computed once per frame instead of per point.
+    let px = 0, py = 0, pz = 0;
+    let cy = 1, sy = 0, cp = 1, sp = 0, camH = 2.3, camDist = 2.0, camFov = 1;
+    function project(x, y, z) {
+      const X = x * cy - z * sy, Z = x * sy + z * cy;
+      const Y = y - camH;
+      const Y2 = Y * cp + Z * sp, Z2 = -Y * sp + Z * cp + camDist;
+      if (Z2 < 0.3) return false;
+      const f = camFov / Z2;
+      px = W / 2 + X * f; py = H * 0.7 - Y2 * f; pz = Z2;
+      return true;
     }
 
     let lastDraw = 0;
-    const FRAME_MS = 1000 / 30;
+    const FRAME_MS = 1000 / 20;
     function frame(now) {
       if (running && !reduce && now - lastDraw < FRAME_MS) { requestAnimationFrame(frame); return; }
       lastDraw = now;
@@ -98,11 +99,13 @@
       if (offset >= GAP_Z) { offset -= GAP_Z; rows.shift(); rows.push(makeRow()); }
 
       ctx.clearRect(0, 0, W, H);
-      const cam = { yaw: mx * 0.12, pitch: 0.12 + my * 0.035, h: 2.3, dist: 2.0,
-        fov: Math.min(W, 1400) * 0.62 };
+      const yaw = mx * 0.12, pitch = 0.12 + my * 0.035;
+      cy = Math.cos(yaw); sy = Math.sin(yaw); cp = Math.cos(pitch); sp = Math.sin(pitch);
+      camH = 2.3; camDist = 2.0; camFov = Math.min(W, 1400) * 0.62;
       const isPaper = paper();
       const far = ROWS * GAP_Z;
       const SCALE = 0.42;
+      const hw = 0.11, hd = 0.11;
 
       // far to near
       for (let r = ROWS - 1; r >= 0; r--) {
@@ -112,45 +115,59 @@
         const alpha = Math.pow(fog, 1.25) * near * (isPaper ? 0.5 : 0.85);
         if (alpha < 0.02) continue;
         const row = rows[r];
+        // alpha is constant across a row: build its colours once
+        const wickCol = isPaper ? `rgba(120,90,30,${alpha * 0.5})` : `rgba(232,207,138,${alpha * 0.55})`;
+        const upTop = isPaper ? `rgba(184,145,43,${alpha * 0.55})` : `rgba(255,226,140,${alpha})`;
+        const dnTop = isPaper ? `rgba(110,80,40,${alpha * 0.4})` : `rgba(140,96,52,${alpha * 0.9})`;
+        const upFront = isPaper ? `rgba(184,145,43,${alpha * 0.35})` : `rgba(196,150,52,${alpha * 0.92})`;
+        const dnFront = isPaper ? `rgba(90,70,40,${alpha * 0.22})` : `rgba(70,50,30,${alpha * 0.92})`;
+        const rimCol = `rgba(255,240,200,${(fog - 0.55) * 0.9})`;
+        const wickW = Math.max(0.6, 1.2 * fog);
+        const rim = !isPaper && fog > 0.55;
         for (let c = 0; c < COLS; c++) {
           const k = row[c];
           const x = (c - (COLS - 1) / 2) * GAP_X;
           const up = k.close >= k.open;
           const yTop = Math.max(k.open, k.close) * SCALE + 1.2;
           const yBot = Math.min(k.open, k.close) * SCALE + 1.2;
-          const hw = 0.11, hd = 0.11;
-          const pTL = project(x - hw, yTop, z - hd, cam), pTR = project(x + hw, yTop, z - hd, cam);
-          const pBL = project(x - hw, yBot, z - hd, cam), pBR = project(x + hw, yBot, z - hd, cam);
-          const pTLb = project(x - hw, yTop, z + hd, cam), pTRb = project(x + hw, yTop, z + hd, cam);
-          if (!pTL || !pTR || !pBL || !pBR || !pTLb || !pTRb) continue;
-          if (pTR[0] < -40 || pTL[0] > W + 40) continue;
+          if (!project(x - hw, yTop, z - hd)) continue;
+          const tlX = px, tlY = py;
+          if (!project(x + hw, yTop, z - hd)) continue;
+          const trX = px, trY = py;
+          if (!project(x - hw, yBot, z - hd)) continue;
+          const blX = px, blY = py;
+          if (!project(x + hw, yBot, z - hd)) continue;
+          const brX = px, brY = py;
+          if (!project(x - hw, yTop, z + hd)) continue;
+          const tlbX = px, tlbY = py;
+          if (!project(x + hw, yTop, z + hd)) continue;
+          const trbX = px, trbY = py;
+          if (trX < -40 || tlX > W + 40) continue;
 
           // wick
-          const wHi = project(x, k.hi * SCALE + 1.2, z, cam), wLo = project(x, k.lo * SCALE + 1.2, z, cam);
-          if (wHi && wLo) {
-            ctx.strokeStyle = isPaper ? `rgba(120,90,30,${alpha * 0.5})` : `rgba(232,207,138,${alpha * 0.55})`;
-            ctx.lineWidth = Math.max(0.6, 1.2 * fog);
-            ctx.beginPath(); ctx.moveTo(wHi[0], wHi[1]); ctx.lineTo(wLo[0], wLo[1]); ctx.stroke();
+          if (project(x, k.hi * SCALE + 1.2, z)) {
+            const hiX = px, hiY = py;
+            if (project(x, k.lo * SCALE + 1.2, z)) {
+              ctx.strokeStyle = wickCol;
+              ctx.lineWidth = wickW;
+              ctx.beginPath(); ctx.moveTo(hiX, hiY); ctx.lineTo(px, py); ctx.stroke();
+            }
           }
           // top face (lit)
-          ctx.fillStyle = up
-            ? (isPaper ? `rgba(184,145,43,${alpha * 0.55})` : `rgba(255,226,140,${alpha})`)
-            : (isPaper ? `rgba(110,80,40,${alpha * 0.4})` : `rgba(140,96,52,${alpha * 0.9})`);
+          ctx.fillStyle = up ? upTop : dnTop;
           ctx.beginPath();
-          ctx.moveTo(pTL[0], pTL[1]); ctx.lineTo(pTR[0], pTR[1]);
-          ctx.lineTo(pTRb[0], pTRb[1]); ctx.lineTo(pTLb[0], pTLb[1]); ctx.closePath(); ctx.fill();
+          ctx.moveTo(tlX, tlY); ctx.lineTo(trX, trY);
+          ctx.lineTo(trbX, trbY); ctx.lineTo(tlbX, tlbY); ctx.closePath(); ctx.fill();
           // front face (gradient body)
-          ctx.fillStyle = up
-            ? (isPaper ? `rgba(184,145,43,${alpha * 0.35})` : `rgba(196,150,52,${alpha * 0.92})`)
-            : (isPaper ? `rgba(90,70,40,${alpha * 0.22})` : `rgba(70,50,30,${alpha * 0.92})`);
+          ctx.fillStyle = up ? upFront : dnFront;
           ctx.beginPath();
-          ctx.moveTo(pTL[0], pTL[1]); ctx.lineTo(pTR[0], pTR[1]);
-          ctx.lineTo(pBR[0], pBR[1]); ctx.lineTo(pBL[0], pBL[1]); ctx.closePath(); ctx.fill();
+          ctx.moveTo(tlX, tlY); ctx.lineTo(trX, trY);
+          ctx.lineTo(brX, brY); ctx.lineTo(blX, blY); ctx.closePath(); ctx.fill();
           // rim light on near, rising candles
-          if (up && fog > 0.55 && !isPaper) {
-            ctx.strokeStyle = `rgba(255,240,200,${(fog - 0.55) * 0.9})`;
+          if (rim && up) {
+            ctx.strokeStyle = rimCol;
             ctx.lineWidth = 1;
-            ctx.beginPath(); ctx.moveTo(pTL[0], pTL[1]); ctx.lineTo(pTR[0], pTR[1]); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(tlX, tlY); ctx.lineTo(trX, trY); ctx.stroke();
           }
         }
       }
@@ -160,12 +177,11 @@
         if (!reduce) { d.y += d.v * dt * 0.6; d.z -= dt * 0.55; }
         if (d.y > 5) d.y = -1;
         if (d.z < 0.2) d.z += far;
-        const p = project(d.x, d.y, d.z, cam);
-        if (!p) continue;
+        if (!project(d.x, d.y, d.z)) continue;
         const fog = Math.max(0, 1 - d.z / far);
-        const rad = d.s * (cam.fov / p[2]) * 0.012 + 0.4;
+        const rad = d.s * (camFov / pz) * 0.012 + 0.4;
         ctx.fillStyle = isPaper ? `rgba(150,110,30,${fog * 0.35})` : `rgba(255,222,150,${fog * 0.7})`;
-        ctx.beginPath(); ctx.arc(p[0], p[1], rad, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(px, py, rad, 0, Math.PI * 2); ctx.fill();
       }
 
       if (running && !reduce) requestAnimationFrame(frame);
@@ -262,6 +278,14 @@
     const box = document.getElementById("learn-path");
     const api = window.ArchiveAPI;
     if (!box || !api) return;
+    const bind = () => box.addEventListener("click", (ev) => {
+      const b = ev.target.closest(".lp-chip"); if (!b) return;
+      api.setTopic(b.dataset.topic, b.dataset.label);
+      scrollToResults();
+    });
+    // the deploy step pre-renders the path into index.html so the hero
+    // never grows after load; only bind the clicks in that case
+    if (box.querySelector(".lp-step")) { bind(); return; }
     let tries = 0;
     const tick = () => {
       const M = api.manifest && api.manifest();
@@ -279,11 +303,7 @@
           `<button type="button" class="lp-chip" data-topic="${esc(t)}" data-label="${esc(fixLabel(labels[t] || t))}">${esc(fixLabel(labels[t] || t))}<small>${fa(counts[t])}</small></button>`).join("");
         return `<li class="lp-step"><span class="lp-num">${fa(i + 1)}</span><div class="lp-body"><b>${esc(title)}</b><div class="lp-chips">${chips}</div></div></li>`;
       }).join("") + `</ol>`;
-      box.addEventListener("click", (ev) => {
-        const b = ev.target.closest(".lp-chip"); if (!b) return;
-        api.setTopic(b.dataset.topic, b.dataset.label);
-        scrollToResults();
-      });
+      bind();
     };
     tick();
   }
@@ -300,7 +320,7 @@
       bar.style.transform = `scaleX(${max > 0 ? Math.min(1, scrollY / max) : 0})`;
     };
     addEventListener("scroll", () => { if (!ticking) { ticking = true; requestAnimationFrame(upd); } }, { passive: true });
-    upd();
+    requestAnimationFrame(upd);
   }
 
   function boot() {

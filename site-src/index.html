@@ -26,10 +26,21 @@
   {"@type":"DataDownload","encodingFormat":"application/json","contentUrl":"https://npr-th3-archive.pages.dev/manifest.json"},
   {"@type":"DataDownload","encodingFormat":"text/plain","contentUrl":"https://npr-th3-archive.pages.dev/llms.txt"}]}
 </script>
-<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css">
-<link rel="stylesheet" href="styles.css?v=20261227-26">
-<link rel="stylesheet" href="theme-2026.css?v=20261227-26">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23D9B44A'/%3E%3Ctext x='32' y='46' font-size='40' font-weight='900' text-anchor='middle' fill='%231A1306' font-family='Arial'%3ET%3C/text%3E%3C/svg%3E">
+<link rel="preload" href="fonts/Vazirmatn-Regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/Vazirmatn-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/Vazirmatn-Bold.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/Vazirmatn-ExtraBold.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/Vazirmatn-Black.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="manifest-lite.json" as="fetch" crossorigin="anonymous">
+<script>
+(function(){try{var s=JSON.parse(localStorage.getItem("trex_archive_settings_v1")||"{}")||{},d=document.documentElement;
+var t=s.theme==="paper"&&localStorage.getItem("trex_theme_dark_default_v1")?"paper":"dark";d.dataset.theme=t;
+var h=new Date().getHours(),l=s.lamp||(s.lampAuto&&(h>=19||h<7));d.dataset.lamp=l?(s.lampTone==="sepia"?"sepia":"dark"):"";
+if(s.focus)d.dataset.focus="1";var f=Math.round(+s.fontSize);if(f>=15&&f<=22)d.style.setProperty("--msg-font",f+"px");}catch(e){}})();
+</script>
+<link rel="stylesheet" href="styles.css?v=20261227-27">
+<link rel="stylesheet" href="theme-2026.css?v=20261227-27">
 <meta name="theme-color" content="#08070A">
 <meta name="color-scheme" content="dark light">
 </head>
@@ -52,7 +63,7 @@
       <input id="hero-q" type="text" spellcheck="false" enterkeyhint="search" placeholder="مثلاً: هیدن گپ، پیوت، لانگ بار، تریگر ورود…" aria-label="جست‌وجو در آرشیو">
       <button type="submit" class="hs-btn">جست‌وجو</button>
     </form>
-    <div class="learn-path" id="learn-path" aria-label="مسیر یادگیری تیرکس"></div>
+    <div class="learn-path" id="learn-path" aria-label="مسیر یادگیری تیرکس"><!--LEARN_PATH--></div>
     <!--PREVIEW_NOTE-->
   </div>
 </header>
@@ -143,8 +154,8 @@
 </div>
 
 <button type="button" id="to-top" class="to-top" hidden aria-label="بازگشت به بالا">↑</button>
-<script src="app.js?v=20261227-26"></script>
-<script src="features.js?v=20261227-26"></script>
-<script src="fx.js?v=20261227-26" defer></script>
+<script src="app.js?v=20261227-27"></script>
+<script src="features.js?v=20261227-27"></script>
+<script src="fx.js?v=20261227-27" defer></script>
 </body>
 </html>

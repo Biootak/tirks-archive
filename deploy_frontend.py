@@ -44,13 +44,12 @@ def _get_raw(path):
         return r.read()
 
 
-def retag_data(manifest, assets):
+def retag_data(manifest, assets, lite):
     """One-shot, idempotent data upgrade: re-categorise every entry with
     retag_rules (tags are only added, never removed; every entry gets at
     least one category). Skipped once the live data carries the version."""
     sys.path.insert(0, str(ROOT))
     import retag_rules as R
-    lite = _get_json("manifest-lite.json")
     if lite.get("topics_version", 0) >= R.TOPICS_VERSION:
         # keep the live (already re-categorised) data: point the new
         # deployment at the exact bytes that are live now, never at the
@@ -99,16 +98,24 @@ def main() -> int:
     manifest = json.loads(MANIFEST_FILE.read_text())
     before = len(manifest)
     assets = {}
-    for p in sorted(FRONTEND.iterdir()):
-        if not p.is_file():
+    sys.path.insert(0, str(ROOT))
+    import learn_path
+    lite = _get_json("manifest-lite.json")
+    retag_data(manifest, assets, lite)
+    for p in sorted(FRONTEND.rglob("*")):
+        rel = p.relative_to(FRONTEND)
+        if not p.is_file() or any(part.startswith(".") for part in rel.parts):
             continue
         data = p.read_bytes()
+        if rel.as_posix() == "index.html":
+            data = learn_path.inject(data.decode("utf-8"), lite).encode("utf-8")
         h = hashlib.sha256(data).hexdigest()[:32]
-        manifest["/" + p.name] = h
+        manifest["/" + rel.as_posix()] = h
         ctype = mimetypes.guess_type(p.name)[0] or "application/octet-stream"
+        if p.suffix.lower() == ".woff2":
+            ctype = "font/woff2"
         assets[h] = {"key": h, "value": base64.b64encode(data).decode(),
                      "metadata": {"contentType": ctype}, "base64": True}
-    retag_data(manifest, assets)
     print(f"manifest paths: {before} -> {len(manifest)}; assets: {len(assets)}")
     assert len(manifest) >= before, "manifest must never shrink (data protection)"
 

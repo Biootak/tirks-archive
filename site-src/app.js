@@ -380,10 +380,6 @@ async function render(scroll = false, restoreY = null) {
   if (view === "list") {
     $("grid").innerHTML = "";
     $("list").innerHTML = entries.map((e, i) => cardHtml(e, slice[i], q)).join("");
-    // cards already in/near viewport appear at once: no black flash
-    requestAnimationFrame(() => document.querySelectorAll("#list .card:not(.in)").forEach((c) => {
-      if (c.getBoundingClientRect().top < innerHeight * 1.2) c.classList.add("in");
-    }));
   } else {
     $("list").innerHTML = "";
     $("grid").innerHTML = entries.map((e, i) =>
@@ -596,8 +592,10 @@ function setupAuthorCombo() {
   };
   input.addEventListener("focus", open);
   input.addEventListener("pointerenter", () => { loadAuthors().catch(() => {}); });
-  if (window.requestIdleCallback) requestIdleCallback(() => loadAuthors().catch(() => {}), {timeout: 4000});
-  else setTimeout(() => loadAuthors().catch(() => {}), 2500);
+  setTimeout(() => {
+    if (window.requestIdleCallback) requestIdleCallback(() => loadAuthors().catch(() => {}), {timeout: 4000});
+    else loadAuthors().catch(() => {});
+  }, 8000);
   input.addEventListener("blur", () => setTimeout(close, 150));
   input.addEventListener("input", () => {
     active = -1;
@@ -792,7 +790,18 @@ function syncFilterSpacer() {
      lets CSS stick the bar with its bottom edge in view. */
   const wrap = document.querySelector(".wrap"), bar = $("toolbar");
   if (wrap) wrap.style.marginTop = "";
-  if (bar) bar.style.setProperty("--toolbar-h", bar.offsetHeight + "px");
+  if (bar && (bar.classList.contains("compact") || bar.classList.contains("filters-open")))
+    bar.style.setProperty("--toolbar-h", (bar.querySelector(".toolbar-panel") || bar).offsetHeight + "px");
+}
+/* Reserve the full toolbar height in flow so collapsing to the slim
+   compact bar never shifts the list below it. */
+function syncToolbarHeight() {
+  const bar = $("toolbar"); if (!bar) return;
+  const was = bar.classList.contains("compact");
+  if (was) bar.classList.remove("compact");
+  const h = bar.offsetHeight;
+  if (was) bar.classList.add("compact");
+  bar.style.setProperty("--toolbar-full-h", h + "px");
 }
 let filterAnchor = null;
 $("filters-toggle")?.addEventListener("click", (ev) => {
@@ -1019,37 +1028,6 @@ init().catch((e) => {
   b.addEventListener("click", () => scrollTo({top: 0, behavior: "smooth"}));
 })();
 
-/* ---- modern redesign effects (2026-12-23): reveal, spotlight, parallax.
-   Pure decoration; no data/filter logic touched. ---- */
-(() => {
-  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const fine = matchMedia("(pointer: fine)").matches;
-  const reveal = reduced || !("IntersectionObserver" in window) ? null
-    : new IntersectionObserver((es) => es.forEach((e) => {
-        if (e.isIntersecting) { e.target.classList.add("in"); reveal.unobserve(e.target); }
-      }), {rootMargin: "0px 0px -6% 0px", threshold: 0.04});
-  const watch = (root) => root.querySelectorAll(".card:not(.in)").forEach((c) => {
-    if (reveal) reveal.observe(c); else c.classList.add("in");
-  });
-  watch(document);
-  new MutationObserver((ms) => ms.forEach((m) => m.addedNodes.forEach((n) => {
-    if (n.nodeType === 1) watch(n.parentNode || document);
-  }))).observe($("list"), {childList: true});
-  // safety: never leave a card invisible
-  setInterval(() => document.querySelectorAll(".card:not(.in)").forEach((c) => {
-    const r = c.getBoundingClientRect();
-    if (r.top < innerHeight) c.classList.add("in");
-  }), 1200);
-  if (!fine || reduced) return;
-  document.addEventListener("pointermove", (ev) => {
-    const hero = $("hero-inner");
-    if (hero && scrollY < 700) {
-      const x = (ev.clientX / innerWidth - .5), y = (ev.clientY / innerHeight - .5);
-      hero.style.transform = `rotateY(${x * 2.5}deg) rotateX(${-y * 2}deg) translateZ(0)`;
-    }
-  }, {passive: true});
-})();
-
 // Collapse the sticky toolbar to a slim row once the user scrolls
 // past the hero, then hide it entirely while scrolling down so the
 // messages get the full viewport; it returns on scroll up or at the
@@ -1066,11 +1044,14 @@ init().catch((e) => {
   const update = () => {
     const y = window.scrollY;
     const was = bar.classList.contains("compact");
-    bar.classList.toggle("compact", y > 420 || bar.classList.contains("filters-open"));
-    syncFilterSpacer();
-    if (!was && bar.classList.contains("compact"))
-      bar.querySelector(".group-tabs button.active")
-        ?.scrollIntoView({block: "nearest", inline: "center"});
+    const now = y > 420 || bar.classList.contains("filters-open");
+    if (now !== was) {
+      bar.classList.toggle("compact", now);
+      syncFilterSpacer();
+      if (now)
+        bar.querySelector(".group-tabs button.active")
+          ?.scrollIntoView({block: "nearest", inline: "center"});
+    }
 
     const dy = y - lastY;
     lastY = y;
@@ -1103,5 +1084,11 @@ init().catch((e) => {
   // Keyboard/programmatic focus (e.g. the "/" search shortcut) always
   // brings the header back before the user interacts with it.
   bar.addEventListener("focusin", () => { show(); travel = 0; });
+  requestAnimationFrame(syncToolbarHeight);
+  let resizeTimer;
+  addEventListener("resize", () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(syncToolbarHeight, 150);
+  }, {passive: true});
   update();
 })();
