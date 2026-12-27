@@ -522,3 +522,9 @@ html[data-theme="paper"] .anno-clear-all{color:#b4442c}
   #lightbox .anno-popover{position:fixed;top:58px;left:8px;right:8px;inset-inline-start:auto;
     width:auto!important;max-width:none!important;transform:none;animation:none}
 }
+
+/* ---------- performance: lighter painting while scrolling ---------- */
+#list article.card{content-visibility:auto;contain-intrinsic-size:auto 460px}
+.lp-step,.grid-bm,.stat,.hero-badge{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+.topbar,.toolbar-panel{backdrop-filter:blur(10px)!important;-webkit-backdrop-filter:blur(10px)!important}
+@media (max-width:760px){.topbar,.toolbar-panel{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}}
