@@ -1,5 +1,5 @@
 "use strict";
-/* TREX Archive — 2026 "Aurum Depth" visual layer (fx.js).
+/* آرشیو تیرکس — 2026 "Aurum Depth" visual layer (fx.js).
    Purely visual: never touches archive state, data, hash, search or
    features. Safe to remove — the site keeps working without it.
    1) hero 3D scene: a perspective field of gold candlesticks drifting
@@ -242,7 +242,7 @@
   }
 
 
-  /* ---------------- hero search + TRex learning path ---------------- */
+  /* ---------------- hero search + Tirks learning path ---------------- */
   const LABEL_FIX = {"روانشناسی معامله گر":"روان‌شناسی معامله‌گر","کندل شناسی":"کندل‌شناسی","تایم فریم":"تایم‌فریم"};
   const fixLabel = (s) => LABEL_FIX[s] || s || "";
   function scrollToResults() {

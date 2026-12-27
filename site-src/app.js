@@ -1085,6 +1085,14 @@ init().catch((e) => {
   // brings the header back before the user interacts with it.
   bar.addEventListener("focusin", () => { show(); travel = 0; });
   requestAnimationFrame(syncToolbarHeight);
+  if ("ResizeObserver" in window) {
+    const panel = bar.querySelector(".toolbar-panel");
+    let roRaf = 0;
+    new ResizeObserver(() => {
+      if (bar.classList.contains("compact") || roRaf) return;
+      roRaf = requestAnimationFrame(() => { roRaf = 0; syncToolbarHeight(); });
+    }).observe(panel);
+  }
   let resizeTimer;
   addEventListener("resize", () => {
     clearTimeout(resizeTimer);

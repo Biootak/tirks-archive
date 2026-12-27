@@ -1,5 +1,5 @@
 /* =====================================================================
-   TREX Archive — "Aurum Depth" 2026 premium layer (v3, 2026-12-26)
+   آرشیو تیرکس — "Aurum Depth" 2026 premium layer (v3, 2026-12-26)
    Loaded AFTER styles.css. Only visuals: depth, light, glass, metal.
    Every id/class the app and feature layer use is unchanged, and the
    paper theme + reading lamp keep priority (they use higher-specificity
@@ -300,7 +300,7 @@ body.focus-mode #hero-3d{display:none}
 
 
 /* =====================================================================
-   v3.1 — professional pass (2026-12-26): search-first hero, TRex
+   v3.1 — professional pass (2026-12-26): search-first hero, Tirks
    learning path, stats moved to footer, calmer cards, mobile topbar.
    ===================================================================== */
 .brand{color:var(--text);text-decoration:none!important}

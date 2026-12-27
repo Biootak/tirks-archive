@@ -346,7 +346,7 @@ document.addEventListener("click", async (ev) => {
     copyText(`${location.origin}${location.pathname}#msg=${encodeURIComponent(key)}`, "پیوند پیام در آرشیو کپی شد");
   } else if (act === "md") {
     const e = await A.entryAt(idx), m = await entryMeta(idx);
-    download(`trex-message-${e.id}.md`, entryMarkdown(m, e.text));
+    download(`تیرکس-پیام-${e.id}.md`, entryMarkdown(m, e.text));
     toast("فایل Markdown ساخته شد");
   }
 });
@@ -451,7 +451,7 @@ function savedPanel() {
     if (ev.target.id === "saved-md") {
       let out = "# نشان‌شده‌های آرشیو تیرکس\n\n";
       for (const b of bookmarks) out += entryMarkdown(b) + "\n---\n\n";
-      download("trex-bookmarks.md", out);
+      download("تیرکس-نشان‌ها.md", out);
     }
   });
 }
@@ -473,7 +473,7 @@ async function jumpToEntry(idx) {
       <button type="button" class="feat-btn" id="jump-md">Markdown</button>
     </div></div>`);
   $("#jump-md", body)?.addEventListener("click", async () =>
-    download(`trex-message-${e.id}.md`, entryMarkdown(await entryMeta(idx), e.text)));
+    download(`تیرکس-پیام-${e.id}.md`, entryMarkdown(await entryMeta(idx), e.text)));
   touchProgress(idx);
 }
 function statsPanel() {
@@ -500,7 +500,7 @@ function statsPanel() {
     closePanel(); progress.key ? jumpToKey(progress.key) : jumpToEntry(progress.idx);
   });
   $("#data-export", body)?.addEventListener("click", () =>
-    download("trex-personal-data.json", JSON.stringify(
+    download("تیرکس-داده-شخصی.json", JSON.stringify(
       { settings, bookmarks, read: [...readSet], progress, highlights, daily }, null, 2),
       "application/json"));
   $("#data-import", body)?.addEventListener("click", () => $("#data-file", body).click());
@@ -605,7 +605,7 @@ function palette() {
     ["خروجی Markdown نشان‌شده‌ها", () => {
       let out = "# نشان‌شده‌های آرشیو تیرکس\n\n";
       for (const b of bookmarks) out += entryMarkdown(b) + "\n---\n\n";
-      download("trex-bookmarks.md", out);
+      download("تیرکس-نشان‌ها.md", out);
     }],
   ];
   const hist0 = LS.get("trex_search_history_v1", []);
@@ -1057,7 +1057,7 @@ function annoExportPNG() {
     annoPaint(ctx, out.width, out.height); setSel(sel);
     const a = document.createElement("a");
     a.href = out.toDataURL("image/png");
-    a.download = "trex-chart-annotated.png"; a.click();
+    a.download = "تیرکس-چارت-ویرایش.png"; a.click();
     toast("PNG دانلود شد");
   } catch { toast("دانلود مستقیم ممکن نشد"); }
 }
@@ -1074,7 +1074,7 @@ function annoExportMD() {
     for (const o of objs)
       out += o.text ? `- ${o.text}\n` : `- ${TOOLS.find(([v]) => v === o.type)?.[1] || o.type}\n`;
   });
-  download("trex-chart-annotation.md", out);
+  download("تیرکس-حاشیه-چارت.md", out);
   toast("Markdown دانلود شد");
 }
 /* Modern floating-style dock (Ali 2026-12-23: editing inside the photo
@@ -2112,7 +2112,7 @@ async function notesPanel() {
         ${faNum(r.passes.length)} گذر</figcaption></figure>`).join("") + `</div>`
       : `<p class="feat-empty">هنوز روی چارتی چیزی ننوشته‌ای. عکس را باز کن و «✎ حاشیه‌نویسی» را بزن.</p>`));
   $("#anno-backup", body).addEventListener("click", () =>
-    download("trex-annotations-backup.json", JSON.stringify(recs, null, 2), "application/json"));
+    download("تیرکس-پشتیبان-حاشیه.json", JSON.stringify(recs, null, 2), "application/json"));
   $("#anno-restore", body).addEventListener("click", () => $("#anno-file", body).click());
   $("#anno-file", body).addEventListener("change", async (ev) => {
     try {
@@ -2138,7 +2138,7 @@ async function notesPanel() {
         out += "\n";
       }
     }
-    download("trex-notes.md", out);
+    download("تیرکس-یادداشت‌ها.md", out);
   });
   body.addEventListener("click", (ev) => {
     const fig = ev.target.closest("[data-note-src]");

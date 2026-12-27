@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the static @NPR_Th3 archive site from messages.jsonl + photos.
+"""Build the static Tirks archive site from messages.jsonl + photos.
 
 Usage (full build, after extraction finishes):
     python3 build_site.py \
