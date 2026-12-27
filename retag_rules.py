@@ -63,7 +63,7 @@ def tags(e):
     return subs+t+fams
 EXTRA_LABELS={'general':'بحث عمومی ترید','media':'فایل و رسانه','other':'سایر پیام‌ها'}
 
-TOPICS_VERSION = 3
+TOPICS_VERSION = 4
 from taxonomy import FAMILIES, MERGE, FAMILY_ALL
 def _slug(s): return 't:'+re.sub(r'\s+','-',s)
 SUBRULES=[]; SUBFAM={}; SUBLABEL={}
@@ -103,6 +103,15 @@ def retag_all(manifest_objs, shards, searches, shard_size):
             for a in t:
                 for b in t:
                     if a < b: co[(a, b)] += 1
+    # reverse reply index: each entry lists the entries that reply to it
+    allents = {n: e for n, e in ((int(re.search(r"(\d+)", nm).group(1)) * shard_size + i, e)
+               for nm in shards for i, e in enumerate(shards[nm]))}
+    for e in allents.values(): e.pop("replies", None)
+    for i in sorted(allents):
+        r = allents[i].get("reply_idx")
+        if r is not None and r in allents and r != i:
+            allents[r].setdefault("replies", [])
+            if len(allents[r]["replies"]) < 60: allents[r]["replies"].append(i)
     for rows in searches.values():
         for r in rows:
             if r[0] in by_idx: r[5] = ",".join(by_idx[r[0]])

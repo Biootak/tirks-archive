@@ -9,6 +9,7 @@ let searchIndex = null;       // [[idx, authorKey, year, hasPhoto, normText], ..
 let searchPromise = null;
 let results = null;           // null = all entries in order; else entry indices (asc)
 let page = 1, sortDesc = false, view = "list", groupFilter = "";
+let lbSaved = null;
 let lbItems = [], lbPos = 0, renderSeq = 0, firstRender = true;
 const GROUP_FA = {NPR_Th3:"بازگشت پدرخوانده", trexgodfatherreturn:"سوالات پدرخوانده", ATSTREX98:"سوالات دوره ۹۸"};
 
@@ -258,6 +259,69 @@ function cardTopics(e) {
   const hard = t.filter((x) => !SOFT_TOPICS.has(x));
   return (hard.length ? hard : t).slice(0, 6);
 }
+function replyIdxOf(e) {
+  return e.reply_idx != null ? e.reply_idx
+    : (e.reply_to != null ? M.reply_targets?.[`${e.group}:${e.reply_to}`] : undefined);
+}
+function tgLink(group, id) { return `https://t.me/${encodeURIComponent(group || M.group || "")}/${id}`; }
+function threadBoxes(e) {
+  const r = replyIdxOf(e);
+  let h = "";
+  if (r !== undefined)
+    h += `<div class="reply-box"><button type="button" class="thread-up" data-reply="${r}" aria-expanded="false">↩ در پاسخ به پیام دیگر — نمایش کل رشتهٔ گفت‌وگو</button><div class="reply-body thread" hidden></div></div>`;
+  else if (e.reply_to != null)
+    h += `<div class="reply-box missing">↩ در پاسخ به پیامی که در آرشیو نیست (احتمالاً در تلگرام پاک شده) — <a href="${esc(tgLink(e.group, e.reply_to))}" target="_blank" rel="noopener">بررسی در تلگرام ↗</a></div>`;
+  if (e.replies?.length)
+    h += `<div class="reply-box down"><button type="button" class="thread-down" data-replies="${e.replies.join(",")}" aria-expanded="false">💬 ${faNum(e.replies.length)} پاسخ به این پیام — نمایش</button><div class="reply-body thread" hidden></div></div>`;
+  return h;
+}
+const threadEntries = new Map();
+function miniCard(e, idx, role) {
+  threadEntries.set(idx, e);
+  const photos = e.photos.length ? `<div class="photos${e.photos.length === 1 ? " single" : ""}">` +
+    e.photos.map((p) => `<img loading="lazy" decoding="async" src="${esc(p)}" alt="${altText(e)}" data-tlb="${idx}" onerror="this.classList.add('img-broken');this.alt='عکس در دسترس نیست'">`).join("") + "</div>" : "";
+  const media = !e.photos.length && e.media_kind ? `<span class="media-note">${MEDIA_FA[e.media_kind] || "پیوست رسانه‌ای"}</span>` : "";
+  const down = role === "child" && e.replies?.length
+    ? `<div class="reply-box down"><button type="button" class="thread-down" data-replies="${e.replies.join(",")}" aria-expanded="false">💬 ${faNum(e.replies.length)} پاسخ — نمایش</button><div class="reply-body thread" hidden></div></div>` : "";
+  return `<div class="tmsg ${role}" data-idx="${idx}">
+    <div class="tmsg-head"><b>${esc(e.author)}</b><span>${fmtDate(e.date)}</span>
+      <a href="${esc(e.link || "#")}" target="_blank" rel="noopener">تلگرام ↗</a></div>
+    ${e.text ? `<div class="text">${textHtml(e.text.trim(), "")}</div>` : ""}${photos}${media}${down}</div>`;
+}
+async function openThreadUp(btn) {
+  const body = btn.parentElement.querySelector(".reply-body");
+  if (!body.hidden) { body.hidden = true; btn.setAttribute("aria-expanded", "false"); return; }
+  if (!body.dataset.done) {
+    body.innerHTML = `<div class="tmsg-wait">در حال بارگذاری…</div>`; body.hidden = false;
+    const chain = []; let idx = parseInt(btn.dataset.reply, 10), tail = null;
+    const seen = new Set();
+    while (idx !== undefined && !Number.isNaN(idx) && !seen.has(idx) && chain.length < 25) {
+      seen.add(idx);
+      const t = await entryAt(idx); if (!t) break;
+      chain.unshift([t, idx]);
+      const n = replyIdxOf(t);
+      if (n === undefined && t.reply_to != null) tail = t;
+      idx = n;
+    }
+    body.innerHTML = (tail ? `<div class="tmsg lost">پیام آغازگر این رشته در آرشیو نیست — <a href="${esc(tgLink(tail.group, tail.reply_to))}" target="_blank" rel="noopener">تلگرام ↗</a></div>` : "") +
+      (chain.length > 1 ? `<div class="thread-title">رشتهٔ گفت‌وگو — ${faNum(chain.length)} پیام قبلی، از قدیم به جدید</div>` : "") +
+      chain.map(([t, i]) => miniCard(t, i, "parent")).join("") + `<div class="thread-here">⬇ همین پیام</div>`;
+    body.dataset.done = "1";
+  }
+  body.hidden = false; btn.setAttribute("aria-expanded", "true");
+}
+async function openThreadDown(btn) {
+  const body = btn.parentElement.querySelector(".reply-body");
+  if (!body.hidden) { body.hidden = true; btn.setAttribute("aria-expanded", "false"); return; }
+  if (!body.dataset.done) {
+    body.innerHTML = `<div class="tmsg-wait">در حال بارگذاری…</div>`; body.hidden = false;
+    const ids = btn.dataset.replies.split(",").map(Number);
+    const kids = await entriesAt(ids);
+    body.innerHTML = kids.map((t, i) => t ? miniCard(t, ids[i], "child") : "").join("");
+    body.dataset.done = "1";
+  }
+  body.hidden = false; btn.setAttribute("aria-expanded", "true");
+}
 function cardHtml(e, idx, q) {
   const initial = esc([...(e.author || "؟")].find((c) => /[\p{L}\p{N}]/u.test(c)) || "؟");
   let hue = 0; for (const c of (e.author || "")) hue = (hue * 31 + c.codePointAt(0)) % 360;
@@ -268,11 +332,7 @@ function cardHtml(e, idx, q) {
       "</div>" : "";
   const media = !e.photos.length && e.media_kind
     ? `<span class="media-note">${MEDIA_FA[e.media_kind] || "پیوست رسانه‌ای"}</span>` : "";
-  const replyIdx = e.reply_idx != null ? e.reply_idx
-    : (e.reply_to != null ? M.reply_targets?.[`${e.group}:${e.reply_to}`] : undefined);
-  const reply = replyIdx !== undefined
-    ? `<div class="reply-box"><button type="button" data-reply="${replyIdx}" aria-expanded="false">↩ در پاسخ به یک پیام دیگر — نمایش</button><div class="reply-body" hidden></div></div>`
-    : "";
+  const reply = threadBoxes(e);
   const longText = (e.text || "").length > 1100;
   const sparse = !e.text && !e.photos.length;
   return `<article class="card${sparse ? " sparse" : ""}" id="msg-${esc(e.group || "g")}-${e.id}" data-idx="${idx}" data-key="${esc(e.group || "")}:${e.id}">
@@ -393,6 +453,7 @@ function openLb(src, idx) {
   document.querySelector(".lb-close")?.focus();
 }
 function closeLb() {
+  if (lbSaved) { lbItems = lbSaved; lbSaved = null; }
   $("lightbox").hidden = true;
   document.body.classList.remove("lb-open");
   document.body.style.overflow = "";
@@ -851,15 +912,17 @@ document.addEventListener("click", async (ev) => {
     showRelated(); applyFilters(); return; }
   const img = ev.target.closest("img[data-lb]");
   if (img) { openLb(img.getAttribute("src"), +img.dataset.lb); return; }
-  const rb = ev.target.closest("[data-reply]");
-  if (rb) {
-    const body = rb.parentElement.querySelector(".reply-body");
-    if (!body.hidden) { body.hidden = true; rb.setAttribute("aria-expanded", "false"); return; }
-    const target = await entryAt(parseInt(rb.dataset.reply, 10));
-    body.innerHTML = `<b>${esc(target.author)}</b> — ${esc((target.text || "📷 عکس").slice(0, 400))}` +
-      (target.photos.length ? `<br><img loading="lazy" decoding="async" src="${esc(target.photos[0])}" style="max-width:260px;border-radius:8px;margin-top:6px" alt="${altText(target)}">` : "") +
-      ` <a href="${esc(target.link || "#")}" target="_blank" rel="noopener">در تلگرام ↗</a>`;
-    body.hidden = false; rb.setAttribute("aria-expanded", "true");
+  const up = ev.target.closest(".thread-up");
+  if (up) { openThreadUp(up); return; }
+  const down = ev.target.closest(".thread-down");
+  if (down) { openThreadDown(down); return; }
+  const timg = ev.target.closest("img[data-tlb]");
+  if (timg) {
+    const box = timg.closest(".thread");
+    if (!lbSaved) lbSaved = lbItems;
+    lbItems = [...box.querySelectorAll("img[data-tlb]")].map((im) =>
+      ({src: im.getAttribute("src"), idx: +im.dataset.tlb, entry: threadEntries.get(+im.dataset.tlb)}));
+    openLb(timg.getAttribute("src"), +timg.dataset.tlb); return;
   }
 });
 $("lightbox").addEventListener("click", (ev) => {

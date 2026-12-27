@@ -2,9 +2,9 @@
    v17 (2026-12-23): network-first for shell + manifest so a
    new deploy always reaches the user (old cache-first SW served two
    alternating builds); stale-while-revalidate only for data shards/photos. */
-const VERSION = "trex-archive-v24";
-const SHELL = ["./", "index.html", "styles.css?v=20261227-24",
-  "app.js?v=20261227-24", "features.js?v=20261227-24", "theme-2026.css?v=20261227-24", "fx.js?v=20261227-24", "manifest-lite.json", "llms.txt"];
+const VERSION = "trex-archive-v25";
+const SHELL = ["./", "index.html", "styles.css?v=20261227-25",
+  "app.js?v=20261227-25", "features.js?v=20261227-25", "theme-2026.css?v=20261227-25", "fx.js?v=20261227-25", "manifest-lite.json", "llms.txt"];
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(VERSION + "-shell")
     .then((c) => Promise.all(SHELL.map((u) =>
