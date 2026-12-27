@@ -31,7 +31,9 @@ LIVE = "https://npr-th3-archive.pages.dev"
 
 
 def _get_json(path):
-    with urllib.request.urlopen(f"{LIVE}/{path}", timeout=120) as r:
+    rq = urllib.request.Request(f"{LIVE}/{path}", headers={
+        "User-Agent": "Mozilla/5.0 (archive-deploy)", "Accept": "application/json"})
+    with urllib.request.urlopen(rq, timeout=120) as r:
         return json.loads(r.read())
 
 
