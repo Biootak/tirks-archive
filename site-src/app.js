@@ -577,7 +577,7 @@ function setupTopicCombo() {
   const close = () => { box.hidden = true; input.setAttribute("aria-expanded", "false"); active = -1; };
   const open = () => {
     const q = normalize(input.value.trim());
-    items = (q ? topics.filter((t) => normalize(cleanLabel(t.label)).includes(q)) : topics).slice(0, 30);
+    items = (q ? topics.filter((t) => normalize(cleanLabel(t.label)).includes(q)) : topics).slice(0, 80);
     box.innerHTML = items.length ? items.map((t, i) =>
       `<li role="option" id="topic-opt-${i}" data-code="${esc(t.code)}" aria-selected="${i === active}">
          <span>${esc(cleanLabel(t.label))}</span><small>${faNum(t.count)} پیام</small></li>`).join("")

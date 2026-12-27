@@ -27,6 +27,40 @@ FRONTEND = ROOT / "site-src"
 MANIFEST_FILE = ROOT / "deploy-manifest.json"
 
 
+LIVE = "https://npr-th3-archive.pages.dev"
+
+
+def _get_json(path):
+    with urllib.request.urlopen(f"{LIVE}/{path}", timeout=120) as r:
+        return json.loads(r.read())
+
+
+def retag_data(manifest, assets):
+    """One-shot, idempotent data upgrade: re-categorise every entry with
+    retag_rules (tags are only added, never removed; every entry gets at
+    least one category). Skipped once the live data carries the version."""
+    sys.path.insert(0, str(ROOT))
+    import retag_rules as R
+    lite = _get_json("manifest-lite.json")
+    if lite.get("topics_version", 0) >= R.TOPICS_VERSION:
+        print("data topics up to date"); return
+    full = _get_json("manifest.json")
+    shards = {Path(s["file"]).name: _get_json(s["file"]) for s in full["shards"]}
+    search_files = [s["file"] if isinstance(s, dict) else s for s in full["search_shards"]]
+    searches = {Path(f).name: _get_json(f) for f in search_files}
+    counts = R.retag_all([full, lite], shards, searches, full["shard_size"])
+    print("retagged", sum(len(v) for v in shards.values()), "entries;", len(counts), "topics")
+    files = {"/manifest.json": full, "/manifest-lite.json": lite}
+    files.update({f"/data/{k}": v for k, v in shards.items()})
+    files.update({f"/data/{k}": v for k, v in searches.items()})
+    for path, obj in files.items():
+        data = json.dumps(obj, ensure_ascii=False, separators=(",", ":")).encode()
+        h = hashlib.sha256(data).hexdigest()[:32]
+        manifest[path] = h
+        assets[h] = {"key": h, "value": base64.b64encode(data).decode(),
+                     "metadata": {"contentType": "application/json"}, "base64": True}
+
+
 def req(method, url, token, body=None, ctype="application/json"):
     data = body if isinstance(body, (bytes, type(None))) else json.dumps(body).encode()
     r = urllib.request.Request(url, data=data, method=method, headers={
@@ -53,7 +87,8 @@ def main() -> int:
         ctype = mimetypes.guess_type(p.name)[0] or "application/octet-stream"
         assets[h] = {"key": h, "value": base64.b64encode(data).decode(),
                      "metadata": {"contentType": ctype}, "base64": True}
-    print(f"manifest paths: {before} -> {len(manifest)}; frontend assets: {len(assets)}")
+    retag_data(manifest, assets)
+    print(f"manifest paths: {before} -> {len(manifest)}; assets: {len(assets)}")
     assert len(manifest) >= before, "manifest must never shrink (data protection)"
 
     up = req("GET", f"{API}/accounts/{account}/pages/projects/{PROJECT}/upload-token", token)
@@ -63,11 +98,16 @@ def main() -> int:
                   {"hashes": hashes}).get("result") or []
     print(f"missing frontend assets to upload: {len(missing)}")
     if missing:
-        batch = [assets[h] for h in missing]
-        r = req("POST", f"{API}/pages/assets/upload", jwt, batch)
-        if not r.get("success"):
-            print("upload error", json.dumps(r)[:500], file=sys.stderr)
-            return 1
+        batch, size = [], 0
+        for i, h in enumerate(missing):
+            batch.append(assets[h]); size += len(assets[h]["value"])
+            if size > 8_000_000 or i == len(missing) - 1:
+                jwt = req("GET", f"{API}/accounts/{account}/pages/projects/{PROJECT}/upload-token", token)["result"]["jwt"]
+                r = req("POST", f"{API}/pages/assets/upload", jwt, batch)
+                if not r.get("success"):
+                    print("upload error", json.dumps(r)[:500], file=sys.stderr)
+                    return 1
+                batch, size = [], 0
         req("POST", f"{API}/pages/assets/upsert-hashes", jwt, {"hashes": missing})
 
     boundary = "----biotakboundary7MA4YWxkTrZu0gW"

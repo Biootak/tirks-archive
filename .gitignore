@@ -3,3 +3,4 @@ site/
 *.session
 qr.png
 .env
+__pycache__/
