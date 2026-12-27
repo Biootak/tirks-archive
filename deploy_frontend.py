@@ -37,6 +37,13 @@ def _get_json(path):
         return json.loads(r.read())
 
 
+def _get_raw(path):
+    rq = urllib.request.Request(f"{LIVE}/{path.lstrip('/')}", headers={
+        "User-Agent": "Mozilla/5.0 (archive-deploy)"})
+    with urllib.request.urlopen(rq, timeout=120) as r:
+        return r.read()
+
+
 def retag_data(manifest, assets):
     """One-shot, idempotent data upgrade: re-categorise every entry with
     retag_rules (tags are only added, never removed; every entry gets at
@@ -45,7 +52,19 @@ def retag_data(manifest, assets):
     import retag_rules as R
     lite = _get_json("manifest-lite.json")
     if lite.get("topics_version", 0) >= R.TOPICS_VERSION:
-        print("data topics up to date"); return
+        # keep the live (already re-categorised) data: point the new
+        # deployment at the exact bytes that are live now, never at the
+        # original hashes in deploy-manifest.json
+        full = _get_json("manifest.json")
+        paths = ["manifest.json", "manifest-lite.json"] + [s["file"] for s in full["shards"]] + \
+            [s["file"] if isinstance(s, dict) else s for s in full["search_shards"]]
+        for f in paths:
+            data = _get_raw(f)
+            h = hashlib.sha256(data).hexdigest()[:32]
+            manifest["/" + f.lstrip("/")] = h
+            assets[h] = {"key": h, "value": base64.b64encode(data).decode(),
+                         "metadata": {"contentType": "application/json"}, "base64": True}
+        print("data topics up to date; kept", len(paths), "live data files"); return
     full = _get_json("manifest.json")
     shards = {Path(s["file"]).name: _get_json(s["file"]) for s in full["shards"]}
     search_files = [s["file"] if isinstance(s, dict) else s for s in full["search_shards"]]
